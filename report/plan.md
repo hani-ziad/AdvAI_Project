@@ -47,3 +47,7 @@ I reran everything with that project left out (`advai/run_without_confluence_clo
 ## Check added after the Software Engineering audit (8 Nov 2026)
 
 The audit of my Software Engineering paper showed that ranking scores pooled over projects can mostly reflect which project a sprint belongs to. I added `advai/audit_checks.py`, which rescores the main comparison inside each project and adds two no-learning rules ("issues still open" and "nothing finished yet"). Models, splits, grade and seed are unchanged, and the pooled PR-AUCs reproduce exactly. Within projects, on the time split, my model is not clearly better than "% done" or the paper's method. Across projects it keeps a small gain. The README now reports both. This analysis was added after seeing the results.
+
+## Limit noted after the journal work (14 Nov 2026)
+
+While adding a second data source to my journal paper I found that public Jira hides private and deleted issues. In the 7 projects used here a median of 22% of issue numbers since the first sprint issue are missing (0.4% to 41%). Hidden sprint issues are missing from the burndowns, so the grade and "% done" may be off. Nothing was rerun, because the missing issues cannot be recovered. The journal also found that a team's past record does not help rank its own later sprints, which fits the within-project result above.

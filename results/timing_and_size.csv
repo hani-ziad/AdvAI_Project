@@ -1,0 +1,13 @@
+checkpoint,model,inputs,fit_seconds,size,size_unit
+0.25,% done so far (no learning),1,0.0,0,no parameters
+0.25,Paper: SVM on R1-R11,11,0.133,12194,stored numbers
+0.25,"Assignment 1 winner: RF, planning-time",8,0.547,14084,tree nodes
+0.25,"GB on R1-R11 only (same algorithm, paper features)",11,0.108,2778,tree nodes
+0.25,"Mine: GB, all features",38,0.15,2504,tree nodes
+0.25,"Mine: RF, all features",38,0.536,13472,tree nodes
+0.5,% done so far (no learning),1,0.0,0,no parameters
+0.5,Paper: SVM on R1-R11,11,0.112,11382,stored numbers
+0.5,"Assignment 1 winner: RF, planning-time",8,0.51,13992,tree nodes
+0.5,"GB on R1-R11 only (same algorithm, paper features)",11,0.098,2418,tree nodes
+0.5,"Mine: GB, all features",38,0.151,2596,tree nodes
+0.5,"Mine: RF, all features",38,0.542,13672,tree nodes

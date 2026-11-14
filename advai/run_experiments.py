@@ -125,9 +125,8 @@ def predict(frame, label_col, split):
             {m: (np.concatenate(v) if v[0] is not None else None) for m, v in preds.items()})
 
 
-def main():
-    frame = pd.read_csv(advai.DATA / "early_warning_frame.csv", parse_dates=["start_date"])
-    rng = np.random.default_rng(SEED)
+def evaluate(frame, rng):
+    """Score every model on every label, checkpoint and split. Returns (results, differences)."""
     rows, diff_rows = [], []
     for label, col in LABELS.items():
         for cp in sorted(frame["checkpoint"].unique()):
@@ -152,8 +151,12 @@ def main():
                                       "ci_lo": dci[c][0], "ci_hi": dci[c][1],
                                       "ci_excludes_zero": bool(dci[c][0] > 0 or dci[c][1] < 0)})
                 print(label, cp, split, "done", flush=True)
+    return pd.DataFrame(rows), pd.DataFrame(diff_rows)
 
-    res, dif = pd.DataFrame(rows), pd.DataFrame(diff_rows)
+
+def main():
+    frame = pd.read_csv(advai.DATA / "early_warning_frame.csv", parse_dates=["start_date"])
+    res, dif = evaluate(frame, np.random.default_rng(SEED))
     advai.RESULTS.mkdir(exist_ok=True)
     res.to_csv(advai.RESULTS / "early_warning_results.csv", index=False)
     dif.to_csv(advai.RESULTS / "early_warning_differences.csv", index=False)
