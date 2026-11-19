@@ -119,7 +119,7 @@ Run these from the repository folder. My run used Python 3.13, scikit-learn 1.9.
 
 - `advai/` is the project code: the burndown rebuild and the R1-R11 features and grades (both copied from the critique), the dataset builder and the experiments.
 - `pipeline/` holds the Phase 1-3 code and the TAWOS data, copied unchanged from my Software Engineering project (https://github.com/hani-ziad/SwEng_202610) so this repository runs on its own.
-- `data/` has the derived tables, `results/` has all scores, intervals and the run log, and `report/` has the plan.
+- `data/` has the derived tables, `results/` has all scores, intervals and the run log, and `report/` has the plan and the final report (`CSBP711_Course_Project_Report.pdf`, its LaTeX source and figure). The slides are in `presentation/`.
 - `guide/` has `Rebuild_Manual.docx` (every step to rebuild the results by hand) and `Plain_Explanation.docx` (the project in plain words).
 
 ## What I reused

@@ -1,0 +1,209 @@
+% CSBP711 Advanced AI, Fall 2026 -- Course Project report (Option 1)
+% Compiles with the IEEE conference template (IEEEtran.cls, e.g. on Overleaf).
+% If IEEEtran.cls is missing, it falls back to a close two-column look-alike.
+\IfFileExists{IEEEtran.cls}{\documentclass[conference]{IEEEtran}\def\useieee{1}}{\documentclass[10pt,twocolumn,letterpaper]{article}\def\useieee{0}}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx,booktabs,amsmath,url,cite}
+\usepackage{array}
+\if\useieee0
+  \usepackage{mathptmx}
+  \usepackage[top=0.75in,bottom=1in,left=0.625in,right=0.625in,columnsep=0.25in]{geometry}
+  \usepackage{titlesec,caption}
+  \renewcommand\thesection{\Roman{section}}
+  \renewcommand\thesubsection{\Alph{subsection}}
+  \titleformat{\section}{\centering\normalsize\scshape}{\thesection.}{0.5em}{}
+  \titlespacing*{\section}{0pt}{8pt}{4pt}
+  \titleformat{\subsection}{\normalsize\itshape}{\thesubsection.}{0.5em}{}
+  \titlespacing*{\subsection}{0pt}{6pt}{3pt}
+  \captionsetup[table]{name=TABLE,labelsep=newline,font=footnotesize,textfont=sc,justification=centering,skip=3pt}
+  \captionsetup[figure]{name=Fig.,labelsep=period,font=footnotesize,skip=3pt}
+  \renewcommand\thetable{\Roman{table}}
+  \renewenvironment{abstract}{\noindent\small\bfseries\textit{Abstract}---}{\par\smallskip}
+  \newenvironment{IEEEkeywords}{\noindent\small\bfseries\textit{Index Terms}---}{\par}
+  \newcommand\IEEEauthorblockN[1]{{\large #1}\\}
+  \newcommand\IEEEauthorblockA[1]{{\small\itshape #1}}
+  \makeatletter
+  \renewcommand\@maketitle{\begin{center}{\fontsize{22}{26}\selectfont\@title\par}\vskip 1em{\@author}\end{center}\vskip 1em}
+  \makeatother
+  \setlength{\parindent}{1em}
+\fi
+\pagestyle{empty}
+
+\title{Can We Spot a Poor Sprint Halfway Through?\\Jira Context Against Burndown Features for Early Warning}
+\author{\IEEEauthorblockN{Hani AbuSharkh}
+\IEEEauthorblockA{CSBP711 Advanced Artificial Intelligence, Fall 2026\\
+College of Computing and Artificial Intelligence, United Arab Emirates University, Al Ain, UAE}}
+
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+
+\begin{abstract}
+P\'erez Castillo et al.\ grade a finished sprint from eleven burndown features and present the method as a way to catch sprints that need intervention, but they never test it before the sprint ends. My critique of that paper found that the same features lose most of their power when only the first quarter of a sprint is visible. In this project I build the early warning the paper promises and test it fairly. On 1,471 TAWOS sprints from seven open-source Jira projects, gradient boosting on the paper's features plus the sprint's current state and the team's history beats the paper's SVM at 25\% and 50\% of the sprint (PR-AUC $+0.046$ to $+0.119$, all four bootstrap intervals above zero). Three checks shrink that claim. Most of the gain on later sprints comes from the algorithm, not the extra Jira features. A broken project had inflated the first result twofold. And when sprints are ranked inside each project, the model is no better than the share of work done so far. The real gain is on teams the model has never seen: $+0.013$ to $+0.038$ within-project ROC-AUC over the share done and over the paper's method. Two larger studies from my wider sprint-risk work point the same way. A stress test of my earlier models showed how pooled scores flatter a model, and a two-source study of 9,183 sprints found that simple progress counts beat the paper's burndown shape by 0.09 to 0.22 ROC-AUC on both sources, while four new day-one features of the committed issues gave the clearest gains, up to $+0.070$.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Scrum, sprint risk, early warning, burndown chart, gradient boosting, Jira
+\end{IEEEkeywords}
+
+\section{Introduction and Research Question}
+A Scrum team commits to a set of issues for a short sprint. If the sprint is going badly, the team needs to know while there is still time to act: drop scope, swarm on blockers, or talk to the product owner. P\'erez Castillo et al.~\cite{perez2024} grade sprints as Poor, Fair, Good or Excellent from eleven features of the burndown chart (R1 to R11) and report 0.88 accuracy with an SVM. They describe the tool as a way to find sprints that need ``immediate intervention'', yet every feature is taken at the end of the sprint, when nothing is left to rescue.
+
+In my paper critique (\url{github.com/hani-ziad/AdvAI_critique}) I rebuilt R1 to R11 on TAWOS~\cite{tawos2022}, the same 1,691 sprints with committed work that I used in Assignment 1. Accuracy fell from 0.77 at the end of the sprint to 0.51 when only the first 25\% was visible, and one feature, the share of work done (R1), carried almost all of the signal. That is the gap this project closes (Option 1). The research question, written on 1 November before any result was run, is:
+
+\emph{At 25\% and 50\% of a sprint, does gradient boosting on burndown plus Jira-context features beat the paper's SVM on burndown features, and my Assignment 1 random forest, at flagging sprints that will end Poor, measured by PR-AUC?}
+
+The link to my thesis is direct. My PhD direction is an AI Scrum Master that warns a team during a sprint, and this is the warning it would need. This project is also one piece of a five-phase study of sprint risk. Phases 1 to 3 (planning-time prediction, a timing fix with explanations, and in-sprint warning) supply the pipeline used here. Phase 4 stress-tested those models, and Phase 5 is a two-source study that adds new features and a second Jira source. Phases 4 and 5 were done for my Software Engineering course and a manuscript in preparation, so they are not marked work of this project. Section~\ref{sec:wider} reports the parts that bear on this question, because they show whether its findings hold beyond one dataset.
+
+\section{Method and Experimental Setup}
+\subsection{Data and target}
+TAWOS has eight Jira projects. I left one out: in Atlassian Confluence Cloud, 59\% of closed sprint issues have no resolution date (every other project is at or near 0\%), so its burndowns show nothing ever finished and 76\% of its sprints were graded Poor. The main results use the other seven projects. For each sprint I rebuilt the daily burndown from the change log and kept, at each checkpoint (25\% and 50\% of the planned length), only the sprints still open: 1,471 at 25\% and 1,460 at 50\%.
+
+No expert grades exist for TAWOS, so the target is the rule-based grade from my critique: a score that is half the average pace (share done over share of time elapsed) and half the share done at the end, cut into four grades at the paper's class sizes. The cut points are fitted on the training sprints only. The target is binary: does the sprint end Poor? About 30\% of sprints do overall, and 40\% of the test sprints in the time split. As a check I also use a ``pace only'' grade.
+
+\subsection{Models}
+Table~\ref{tab:models} lists the six models. The rule ``\% done so far'' needs no learning. The paper's method is an SVM on R1 to R11 computed from the days seen so far, trained on the four grades as in the paper, with its Poor probability as the score. My Assignment 1 winner is a random forest on planning-time features and the project. My model is gradient boosting on R1 to R11 plus the in-sprint state from my Software Engineering pipeline (scope added or removed, time left, the pace needed to finish) and the team's history, counting only sprints that had already finished on the start date (completion, capacity, past lateness): 37 numeric features plus the project. A random forest on the same inputs is a second check. After the first run I added a control, gradient boosting on R1 to R11 only, because ``mine against the paper'' changes the algorithm and the features at the same time.
+
+No model was tuned. The paper gives no settings, so every model uses library defaults or the settings fixed in my earlier pipeline, and the same ones at both checkpoints. This keeps the comparison even, but it means the SVM may not be at its best (Section~\ref{sec:lim}).
+
+\begin{table}[t]
+\caption{Models, inputs, fit time and size (25\% checkpoint)}
+\label{tab:models}
+\centering\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Model & Inputs & Fit (s) & Size \\
+\midrule
+\% done so far (rule) & 1 & 0 & none \\
+Paper: SVM on R1--R11 & 11 & 0.13 & 12,194 numbers \\
+Assignment 1 winner: RF & 8 & 0.55 & 14,084 nodes \\
+Control: GB on R1--R11 & 11 & 0.11 & 2,778 nodes \\
+\textbf{Mine: GB, all features} & 38 & 0.15 & 2,504 nodes \\
+Mine: RF, all features & 38 & 0.54 & 13,472 nodes \\
+\bottomrule
+\end{tabular}\\[2pt]
+\parbox{\columnwidth}{\scriptsize Median of five fits on the 1,022 training sprints, one cloud CPU. Size is tree nodes, or stored support-vector numbers for the SVM. Values at 50\% are similar.}
+\end{table}
+
+\subsection{Splits, metrics and uncertainty}
+Every model sees the same sprints, features pipeline, splits and seed (42). The main split is the Assignment 1 time split: the first 70\% of each project's sprints for training and the last 30\% for testing (``later sprints''). The second is leave one project out (``new teams''), where the model never trains on the team it scores. The team-history features of a held-out team still come from its own earlier sprints, as they would in real use.
+
+The main metric is PR-AUC for Poor, because it reads as how clean the alarms are; random guessing scores 0.40 on later sprints and 0.30 on new teams~\cite{saito2015}. I also report the precision when 80\% of Poor sprints are caught. Intervals come from 2,000 bootstrap resamples over projects, for each model and for each difference. Mine beats a baseline only if the interval of the difference sits above zero. Everything runs in about 20 minutes on one CPU with Python 3.13 and scikit-learn 1.9~\cite{sklearn}.
+
+\section{Results and Analysis}
+
+\subsection{Main comparison}
+Table~\ref{tab:main} gives the pooled results. My model beats the paper's SVM in all four settings, and every interval sits above zero, but three of them start close to it (0.003 to 0.015). Its alarms are a little cleaner: catching 80\% of Poor sprints on the time split, 63\% of its alarms are right at 25\% and 72\% at 50\%, against 58\% and 68\% for the paper. The Assignment 1 winner is the weakest model and does not improve from 25\% to 50\%: whether a sprint ends Poor is decided during the sprint, not at planning time.
+
+\begin{table}[t]
+\caption{Pooled PR-AUC for ``ends Poor'', main grade, seven projects}
+\label{tab:main}
+\centering\footnotesize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+& \multicolumn{2}{c}{25\% of sprint} & \multicolumn{2}{c}{50\% of sprint} \\
+\cmidrule(lr){2-3}\cmidrule(l){4-5}
+Model & Later & New team & Later & New team \\
+\midrule
+\% done so far (rule) & .599 & .540 & .704 & .689 \\
+Paper: SVM & .599 & .466 & .711 & .630 \\
+Assignment 1 RF & .575 & .452 & .570 & .449 \\
+Control: GB on R1--R11 & .650 & .483 & .744 & .644 \\
+\textbf{Mine: GB, all} & \textbf{.680} & \textbf{.585} & \textbf{.757} & \textbf{.698} \\
+Mine: RF, all & .682 & .623 & .765 & .714 \\
+\midrule
+Mine $-$ paper & $+.081$ & $+.119$ & $+.046$ & $+.068$ \\
+\quad 95\% CI & [.015,.135] & [.056,.170] & [.003,.108] & [.010,.156] \\
+Mine $-$ control & $+.030$ & $+.102$ & $+.012$ & $+.054$ \\
+\quad 95\% CI & [$-$.013,.083] & [.059,.150] & [$-$.027,.058] & [.009,.088] \\
+\bottomrule
+\end{tabular}\\[2pt]
+\parbox{\columnwidth}{\scriptsize Later = time split (449 and 446 test sprints, 40\% Poor). New team = leave one project out (1,471 and 1,460 sprints, 30\% Poor). Intervals: 2,000 bootstrap resamples over projects.}
+\end{table}
+
+\subsection{Ablation: remove the Jira context}
+The control model uses my algorithm on the paper's features, so the gap between it and my model is what the Jira context adds. On later sprints of a known team that gap is small and not clear of zero ($+0.030$ at 25\%, $+0.012$ at 50\%). Most of the gain over the paper there comes from swapping the SVM for gradient boosting. On new teams the context does matter: $+0.102$ [0.059, 0.150] at 25\% and $+0.054$ [0.009, 0.088] at 50\%. The reason lies in what the burndown cannot show. Eleven numbers about one chart do not say how a team usually works: whether it closes issues in batches at the end, or how much it normally finishes. For a known team the model learns that from training sprints. For a new team only the history features carry it, and they come from that team's own past sprints.
+
+\subsection{Data property: one broken project}
+My first run used all eight projects. Mine beat the paper by $+0.189$ [0.064, 0.270] at 25\% on later sprints and by $+0.248$ on new teams. Without Confluence Cloud those gains roughly halve. The reason is the missing resolution dates: those sprints were almost all ``Poor'', and my model could see it coming from features the SVM does not have, the project and the team's past completion (near zero for the same reason). Its test sprints sat at the 82nd percentile of my model's risk scores on average, against the 67th for the SVM, and made up 30\% of my top alarms. That was a data error, not early warning. Keeping the original labels and only dropping the rows gives the same picture.
+
+\subsection{Robustness: score inside each project}
+Pooled scores can reward telling projects apart rather than sprints. In my Software Engineering work, late closure scored 0.751 pooled but 0.634 inside one project. So I rescored the comparison inside each project (ROC-AUC averaged over the seven projects, intervals from resampling sprints within projects), and added two rules: ``nothing finished yet'' and ``issues still open''. The script first reproduces every pooled number in Table~\ref{tab:main}.
+
+\begin{table}[t]
+\caption{Within-project ROC-AUC, main grade, seven projects}
+\label{tab:within}
+\centering\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+& \multicolumn{2}{c}{25\% of sprint} & \multicolumn{2}{c}{50\% of sprint} \\
+\cmidrule(lr){2-3}\cmidrule(l){4-5}
+Model & Later & New team & Later & New team \\
+\midrule
+\% done so far (rule) & .742 & .792 & .847 & .886 \\
+Nothing finished yet (rule) & .653 & .707 & .703 & .749 \\
+Issues still open (rule) & .473 & .449 & .496 & .478 \\
+Paper: SVM & .734 & .783 & .824 & .872 \\
+Control: GB on R1--R11 & .731 & .776 & .838 & .887 \\
+\textbf{Mine: GB, all} & \textbf{.745} & \textbf{.821} & \textbf{.850} & \textbf{.898} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_within.pdf}
+\caption{Within-project ROC-AUC of my model minus each baseline, with 95\% intervals (1,000 resamples of sprints inside projects). Filled markers: interval above zero.}
+\label{fig:within}
+\end{figure}
+
+Table~\ref{tab:within} and Fig.~\ref{fig:within} change the story. Inside a known project, on later sprints, my model is no better than reading the share done ($+0.003$ [$-0.032$, 0.039] at 25\%, $+0.004$ at 50\%), and not clearly better than the paper's method either. The pooled gain on the time split came mostly from ranking whole projects. On new teams a small edge survives: $+0.013$ to $+0.030$ over the share done and $+0.026$ to $+0.038$ over the paper's SVM, all above zero.
+
+The rules explain why. The grade is half completion, so the share done at 25\% or 50\% is already half of the answer, and a model has little left to add inside a team whose habits it already knows. Counting open issues scores below chance, because a large sprint can have many issues open and still be on pace: Poor is about the share done, not the count. The pace-only grade tells the same story with clearer gains (15 of 16 pooled comparisons and 18 of 20 within-project ones above zero), but that grade overlaps the early window more, so I give it less weight.
+
+\section{Wider Evidence: Phases 4 and 5}
+\label{sec:wider}
+Table~\ref{tab:wider} sums up the findings from Phases 4 and 5 that bear on this project. They use other outcomes (spillover, serious spillover and late closure, not the Poor grade), so they support the direction of the results here, not their exact size.
+
+
+\begin{table}[t]
+\caption{Findings from Phases 4 and 5 that bear on this project}
+\label{tab:wider}
+\centering\scriptsize
+\renewcommand\arraystretch{1.1}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright}p{0.25cm}>{\raggedright}p{3.75cm}>{\raggedright\arraybackslash}p{3.95cm}@{}}
+\toprule
+Ph. & Finding & What it means here \\
+\midrule
+4 & Late closure (GB): 0.751 pooled but 0.634 inside one team; the team's recent late rate ranks its own sprints at 0.510 & Pooled scores reward telling teams apart, so I rescored this project inside each team (Table~\ref{tab:within}) \\
+4 & Frozen model on 10 MariaDB and MongoDB projects: mean ROC-AUC 0.620, only 2 of 8 scorable projects clearly above 0.5 & Models rarely carry over to new teams unchanged; small new-team gains are expected \\
+4 & 40\% of late sprints are 1 to 3 days late; Friday or weekend ends are late 57\% of the time, against 28\% & Labels can record habits rather than trouble; my Poor grade is a rule too \\
+5 & At 25\% and 50\%, counts of work done and left beat the P\'erez Castillo burndown shape by 0.09 to 0.22 ROC-AUC on TAWOS and Red Hat (9,183 sprints), inside each team too; the shape adds at most 0.007 on top & The same message as here on a second source: once you count what is done, the burndown shape adds little \\
+5 & Team history alone, inside each team: $+0.003$ on TAWOS, $-0.007$ on Red Hat & Matches the within-project result here: history separates teams, not a team's own sprints \\
+5 & Four day-one features (carried-in share, issue age, unestimated and re-estimated shares): $+0.037$ spillover on TAWOS, $+0.070$ serious spillover on Red Hat, $+0.059$ from TAWOS to Red Hat & The context that helps is about the committed issues, not the team's past; the obvious next addition to this warning \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two points matter most. First, Phase 5 repeats this project's central comparison on a second, independent source. On Red Hat as well as TAWOS, a plain count of the work done and left at 25\% or 50\% beats the burndown shape that P\'erez Castillo et al.\ build their method on, and the shape adds almost nothing on top. So the gap my critique found is not a quirk of TAWOS. Second, both phases agree with the honest reading of Section~III: what a team did in past sprints mostly separates teams. The new day-one features of the committed issues are different. They help inside each team and they carry over from TAWOS to Red Hat, which is exactly where my early warning is weakest.
+
+\section{Limitations and Future Work}
+\label{sec:lim}
+The grade is a rule, not a human expert, and it contains early pace, so the 25\% window sees part of its own label. No model was tuned, including the paper's SVM. Seven projects give wide intervals, and all are open source. The control model, the removal of Confluence Cloud and the within-project check were added after the first run; the plan in the repository records each change and why. Public Jira also hides private and deleted issues (a median of 22\% of issue numbers in these projects), so some sprint work is missing from the burndowns. With more time I would predict a grade built only from what happens after the checkpoint, tune every model with nested time-ordered validation, have two people grade a sample of TAWOS sprints to measure agreement, rerun the Poor grade itself on Red Hat, and add the four Phase 5 features to the early warning before feeding it to an AI Scrum Master.
+
+\section{AI Use, Contributions and Reproducibility}
+I used Claude (Anthropic) as a coding and writing assistant: it helped write and run the code in the repository and draft this report. I chose the question, the baselines and the evaluation, and I reviewed all code and text. Every number comes from running the repository. This is a solo project, so all of the work is mine. The Phase 1 to 3 pipeline was built in Assignment 1 and in my Software Engineering course, which I declared to both instructors. The Phase 4 and 5 results in Section~\ref{sec:wider} come from my own runs for that course and the manuscript (\url{github.com/hani-ziad/SwEng_202610}); they are reported as outside evidence, not as new work of this project. Code, data tables, plan and results: \url{github.com/hani-ziad/AdvAI_Project}.
+
+\begin{thebibliography}{9}
+\footnotesize
+\bibitem{perez2024} R. P\'erez Castillo, R. Orantes Jim\'enez, and P. Letelier Torres, ``Sprint management in Agile approach: Progress and velocity evaluation applying machine learning,'' \emph{Information}, vol.~15, no.~11, p.~726, 2024.
+\bibitem{tawos2022} V. Tawosi, A. Al-Subaihin, R. Moussa, and F. Sarro, ``A versatile dataset of agile open source software projects,'' in \emph{Proc. 19th Int. Conf. Mining Software Repositories (MSR)}, 2022, pp.~707--711.
+\bibitem{saito2015} T. Saito and M. Rehmsmeier, ``The precision-recall plot is more informative than the ROC plot when evaluating binary classifiers on imbalanced datasets,'' \emph{PLoS ONE}, vol.~10, no.~3, e0118432, 2015.
+\bibitem{sklearn} F. Pedregosa \emph{et al.}, ``Scikit-learn: Machine learning in Python,'' \emph{J. Mach. Learn. Res.}, vol.~12, pp.~2825--2830, 2011.
+\end{thebibliography}
+
+\end{document}
