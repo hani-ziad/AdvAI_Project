@@ -51,3 +51,7 @@ The audit of my Software Engineering paper showed that ranking scores pooled ove
 ## Limit noted after the journal work (14 Nov 2026)
 
 While adding a second data source to my journal paper I found that public Jira hides private and deleted issues. In the 7 projects used here a median of 22% of issue numbers since the first sprint issue are missing (0.4% to 41%). Hidden sprint issues are missing from the burndowns, so the grade and "% done" may be off. Nothing was rerun, because the missing issues cannot be recovered. The journal also found that a team's past record does not help rank its own later sprints, which fits the within-project result above.
+
+## Limit noted after the journal work (29 Nov 2026)
+
+Jira keeps only the last date an issue was resolved. Replaying every resolution event in the TAWOS database for my journal paper, 3.7% of committed issues in the 7 projects used here were resolved by the planned end but carry a later final date (0.1% in LSST to 16% in Apache Mesos). The burndowns count them as done only from that later date. Nothing was rerun here.
